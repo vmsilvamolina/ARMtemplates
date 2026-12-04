@@ -19,10 +19,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Install Bicep CLI
+      - name: Locate Bicep CLI
         run: |
-          az bicep install
-          echo "PSRULE_AZURE_BICEP_PATH=$HOME/.azure/bin/bicep" >> "$GITHUB_ENV"
+          BICEP="$(command -v bicep || true)"
+          if [ -z "$BICEP" ]; then
+            az bicep install
+            BICEP="$HOME/.azure/bin/bicep"
+          fi
+          "$BICEP" --version
+          echo "PSRULE_AZURE_BICEP_PATH=$BICEP" >> "$GITHUB_ENV"
 
       - name: Run PSRule analysis
         uses: microsoft/ps-rule@v2.9.0
