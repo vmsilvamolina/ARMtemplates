@@ -14,6 +14,7 @@ var firewallName = '${namePrefix}-fw'
 var firewallPolicyName = '${namePrefix}-fw-policy'
 var firewallPipName = '${namePrefix}-fw-pip'
 var routeTableName = '${namePrefix}-spoke-rt'
+var spokeNsgName = '${namePrefix}-spoke-nsg'
 
 resource hubVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
   name: hubVnetName
@@ -50,7 +51,7 @@ resource firewallPolicy 'Microsoft.Network/firewallPolicies@2023-09-01' = {
   name: firewallPolicyName
   location: location
   properties: {
-    threatIntelMode: 'Alert'
+    threatIntelMode: 'Deny'
   }
 }
 
@@ -134,6 +135,33 @@ resource routeTable 'Microsoft.Network/routeTables@2023-09-01' = {
   }
 }
 
+// Defensa en profundidad: el firewall filtra el egress (norte-sur), el NSG
+// corta el movimiento lateral dentro de la VNet (este-oeste).
+resource spokeNsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
+  name: spokeNsgName
+  location: location
+  properties: {
+    securityRules: [
+      {
+        name: 'deny-outbound-management-to-vnet'
+        properties: {
+          access: 'Deny'
+          direction: 'Outbound'
+          priority: 200
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: 'VirtualNetwork'
+          destinationPortRanges: [
+            '22'
+            '3389'
+          ]
+        }
+      }
+    ]
+  }
+}
+
 resource spokeVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
   name: spokeVnetName
   location: location
@@ -148,6 +176,11 @@ resource spokeVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
         name: 'workload-subnet'
         properties: {
           addressPrefix: spokeWorkloadSubnetPrefix
+          // Sin SNAT implícito de Azure: la única salida es la UDR al firewall.
+          defaultOutboundAccess: false
+          networkSecurityGroup: {
+            id: spokeNsg.id
+          }
           routeTable: {
             id: routeTable.id
           }

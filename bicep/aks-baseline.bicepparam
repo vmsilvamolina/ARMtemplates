@@ -7,4 +7,4 @@ param logAnalyticsWorkspaceId = '/subscriptions/00000000-0000-0000-0000-00000000
 param aadAdminGroupObjectId = '00000000-0000-0000-0000-000000000000'
 param nodeVmSize = 'Standard_D4s_v5'
 param nodeCount = 3
-param kubernetesVersion = '1.29'
+param kubernetesVersion = '1.36'

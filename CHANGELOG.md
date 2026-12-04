@@ -18,6 +18,10 @@
 - `jenkins`: regla NSG que deniega salida SSH/RDP hacia el resto de la VNet (anti movimiento lateral), `defaultOutboundAccess: false` en la subnet, `caching: ReadWrite` en el disco.
 - `ps-rule.yaml`: config de PSRule.Rules.Azure — excluye reglas de costo/tier/tags fuera del alcance de estos templates de demo; documenta el criterio en el propio archivo.
 - `ps-rule.yaml`: excluye `Azure.ACR.GeoReplica` (requiere un segundo registry Premium).
+- `aks-baseline`: Kubernetes `1.36`, `disableLocalAccounts`, `enableRBAC`, auto-upgrade (`stable` + `NodeImage`) con ventanas de mantenimiento, add-ons Azure Policy / Secrets Store CSI / Container Insights, Defender, load balancer Standard, node pool VMSS con autoscaler y zonas, diagnostics con `kube-audit-admin`, `guard` y logs de plataforma.
+- `firewall-hub-spoke`: threat intel en modo `Deny`, NSG en la subnet de workload (anti movimiento lateral) y `defaultOutboundAccess: false`.
+- `webapp-redis`: `enableNonSslPort: false` explícito.
+- `ps-rule.yaml`: excluye `Azure.AKS.UptimeSLA` (tier pago) y declara `secretsUserPrincipalIds` como parámetro no sensible.
 
 ### Added
 

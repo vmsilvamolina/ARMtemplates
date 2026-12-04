@@ -39,6 +39,7 @@ resource redisCache 'Microsoft.Cache/redis@2023-08-01' = {
       family: redisSku == 'Premium' ? 'P' : 'C'
       capacity: redisCapacity
     }
+    enableNonSslPort: false
     minimumTlsVersion: '1.2'
   }
 }

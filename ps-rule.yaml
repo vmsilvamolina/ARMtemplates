@@ -18,6 +18,11 @@ configuration:
   # .bicep suelto porque algunos exigen parámetros sin default.
   AZURE_BICEP_PARAMS_FILE_EXPANSION: true
   AZURE_BICEP_FILE_EXPANSION_TIMEOUT: 30
+  # Azure.Deployment.SecureParameter marca por nombre todo parámetro que
+  # contenga "secret". Este es una lista de principal IDs (rol Key Vault
+  # Secrets User), no un secreto.
+  AZURE_DEPLOYMENT_NONSENSITIVE_PARAMETER_NAMES:
+    - secretsUserPrincipalIds
 
 input:
   pathIgnore:
@@ -35,6 +40,7 @@ rule:
     - Azure.AppService.AvailabilityZone
     - Azure.PublicIP.AvailabilityZone
     - Azure.Firewall.AvailabilityZone
+    - Azure.AKS.UptimeSLA                  # tier Standard del control plane (SLA pago)
     - Azure.VM.MaintenanceConfig
     - Azure.VM.Standalone                  # 1 sola VM Jenkins de demo
     - Azure.ACR.GeoReplica                 # requiere un segundo registry Premium
