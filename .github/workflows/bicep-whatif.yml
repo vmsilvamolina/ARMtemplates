@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'bicep/**'
+      - '.github/workflows/bicep-whatif.yml'
 
 permissions:
   id-token: write
