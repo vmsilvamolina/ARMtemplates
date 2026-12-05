@@ -100,6 +100,19 @@ Los `*.bicepparam` de ejemplo tienen resource IDs placeholder, así que algunos
 what-if fallan hasta apuntarlos a recursos reales. El job reporta pero no
 bloquea el PR.
 
+### Correr PSRule en local
+
+PSRule necesita el Bicep CLI para expandir los templates. Si lo instalaste con
+`az bicep install`, no está en el `PATH` y hay que indicarlo:
+
+```bash
+export PSRULE_AZURE_BICEP_PATH="$HOME/.azure/bin/bicep"
+pwsh -NoProfile -Command "Invoke-PSRule -Format File -InputPath bicep/ -Module PSRule.Rules.Azure -Outcome Fail,Error"
+```
+
+Sin la variable, PSRule tira `Bicep CLI can not be found` y saltea los archivos
+en silencio (el resumen puede quedar en `failed: 0` igual).
+
 ## Seguridad
 
 Cada template resuelve un anti-patrón puntual del original:
