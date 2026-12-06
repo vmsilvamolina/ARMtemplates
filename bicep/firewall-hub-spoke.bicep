@@ -16,21 +16,18 @@ var firewallPipName = '${namePrefix}-fw-pip'
 var routeTableName = '${namePrefix}-spoke-rt'
 var spokeNsgName = '${namePrefix}-spoke-nsg'
 
-resource hubVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
-  name: hubVnetName
-  location: location
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        hubVnetAddressPrefix
-      ]
-    }
+module hubVnet 'modules/vnet.bicep' = {
+  name: '${hubVnetName}-deploy'
+  params: {
+    vnetName: hubVnetName
+    location: location
+    addressPrefixes: [
+      hubVnetAddressPrefix
+    ]
     subnets: [
       {
         name: 'AzureFirewallSubnet'
-        properties: {
-          addressPrefix: hubFirewallSubnetPrefix
-        }
+        addressPrefix: hubFirewallSubnetPrefix
       }
     ]
   }
@@ -107,7 +104,7 @@ resource firewall 'Microsoft.Network/azureFirewalls@2023-09-01' = {
         name: 'fw-ipconfig'
         properties: {
           subnet: {
-            id: '${hubVnet.id}/subnets/AzureFirewallSubnet'
+            id: hubVnet.outputs.subnetIds[0]
           }
           publicIPAddress: {
             id: firewallPip.id
@@ -162,57 +159,64 @@ resource spokeNsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
   }
 }
 
-resource spokeVnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
-  name: spokeVnetName
-  location: location
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        spokeVnetAddressPrefix
-      ]
-    }
+module spokeVnet 'modules/vnet.bicep' = {
+  name: '${spokeVnetName}-deploy'
+  params: {
+    vnetName: spokeVnetName
+    location: location
+    addressPrefixes: [
+      spokeVnetAddressPrefix
+    ]
     subnets: [
       {
         name: 'workload-subnet'
-        properties: {
-          addressPrefix: spokeWorkloadSubnetPrefix
-          // Sin SNAT implícito de Azure: la única salida es la UDR al firewall.
-          defaultOutboundAccess: false
-          networkSecurityGroup: {
-            id: spokeNsg.id
-          }
-          routeTable: {
-            id: routeTable.id
-          }
-        }
+        addressPrefix: spokeWorkloadSubnetPrefix
+        // Sin SNAT implícito de Azure: la única salida es la UDR al firewall.
+        defaultOutboundAccess: false
+        nsgId: spokeNsg.id
+        routeTableId: routeTable.id
       }
     ]
   }
 }
 
+// Referencias a las VNets del módulo, para colgarles los peerings como hijos.
+resource hubVnetRef 'Microsoft.Network/virtualNetworks@2023-09-01' existing = {
+  name: hubVnetName
+}
+
+resource spokeVnetRef 'Microsoft.Network/virtualNetworks@2023-09-01' existing = {
+  name: spokeVnetName
+}
+
 resource hubToSpokePeering 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2023-09-01' = {
-  parent: hubVnet
+  parent: hubVnetRef
   name: 'hub-to-spoke'
   properties: {
     remoteVirtualNetwork: {
-      id: spokeVnet.id
+      id: spokeVnet.outputs.vnetId
     }
     allowVirtualNetworkAccess: true
     allowForwardedTraffic: true
   }
+  // Sin dependsOn a hubVnet: ya está implícito vía spokeVnet -> routeTable -> firewall -> hubVnet.
 }
 
 resource spokeToHubPeering 'Microsoft.Network/virtualNetworks/virtualNetworkPeerings@2023-09-01' = {
-  parent: spokeVnet
+  parent: spokeVnetRef
   name: 'spoke-to-hub'
   properties: {
     remoteVirtualNetwork: {
-      id: hubVnet.id
+      id: hubVnet.outputs.vnetId
     }
     allowVirtualNetworkAccess: true
     allowForwardedTraffic: true
   }
+  // El parent es una referencia existing: hay que esperar al módulo explícitamente.
+  dependsOn: [
+    spokeVnet
+  ]
 }
 
 output firewallPrivateIp string = firewall.properties.ipConfigurations[0].properties.privateIPAddress
-output spokeWorkloadSubnetId string = '${spokeVnet.id}/subnets/workload-subnet'
+output spokeWorkloadSubnetId string = spokeVnet.outputs.subnetIds[0]

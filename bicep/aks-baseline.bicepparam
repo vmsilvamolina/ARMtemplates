@@ -1,8 +1,10 @@
 using './aks-baseline.bicep'
 
 param clusterName = 'myapp-aks'
-param subnetId = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/network-rg/providers/Microsoft.Network/virtualNetworks/app-vnet/subnets/aks-subnet'
-param logAnalyticsWorkspaceId = '/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/observability-rg/providers/Microsoft.OperationalInsights/workspaces/shared-law'
+// Sin subnetId ni logAnalyticsWorkspaceId el template crea su propia VNet y
+// workspace. Para usar recursos existentes, pasar sus resource IDs:
+// param subnetId = '/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.Network/virtualNetworks/<vnet>/subnets/<subnet>'
+// param logAnalyticsWorkspaceId = '/subscriptions/<sub>/resourceGroups/<rg>/providers/Microsoft.OperationalInsights/workspaces/<law>'
 // Grupo de Entra ID con rol admin sobre el cluster vía Azure RBAC.
 param aadAdminGroupObjectId = '00000000-0000-0000-0000-000000000000'
 param nodeVmSize = 'Standard_D4s_v5'

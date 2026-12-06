@@ -22,6 +22,11 @@
 - `firewall-hub-spoke`: threat intel en modo `Deny`, NSG en la subnet de workload (anti movimiento lateral) y `defaultOutboundAccess: false`.
 - `webapp-redis`: `enableNonSslPort: false` explícito.
 - `ps-rule.yaml`: excluye `Azure.AKS.UptimeSLA` (tier pago) y declara `secretsUserPrincipalIds` como parámetro no sensible.
+- `aks-baseline`: API `2026-05-01`. `subnetId` y `logAnalyticsWorkspaceId` pasan a ser opcionales: vacíos, el template crea su propia VNet (NSG con regla anti movimiento lateral, `defaultOutboundAccess: false`, Network Contributor de la identidad del cluster sobre la subnet) y su Log Analytics workspace. El `.bicepparam` de ejemplo ya no usa resource IDs placeholder.
+- `jenkins`, `firewall-hub-spoke`: las VNets se crean con `modules/vnet.bicep` (resultado idéntico según what-if).
+- `ps-rule.yaml`: excluye `Azure.Log.Replication` (replicación cross-region del workspace, costo).
+- `security-scan.yml`: usa el Bicep CLI del runner vía `PSRULE_AZURE_BICEP_PATH` y también corre ante cambios en `ps-rule.yaml` o en el propio workflow; admite `workflow_dispatch`.
+- `bicep-whatif.yml`: también corre ante cambios en el propio workflow.
 
 ### Added
 
@@ -37,10 +42,12 @@
 - `bicep/aks-baseline.bicep` — AKS privado con Entra ID + Azure RBAC.
 - `bicep/container-apps-private.bicep` — Container Apps en environment interno + ACR Premium privado, pull por user-assigned managed identity, ingress restringido por CIDR.
 - `bicep/modules/private-dns-wildcard.bicep` — private DNS zone con wildcard a IP privada, para dominios conocidos recién en runtime.
+- `bicep/modules/vnet.bicep` — VNet con subnets tipadas (`subnetConfig`: NSG, route table, delegation y `defaultOutboundAccess` opcionales), usada por `jenkins`, `firewall-hub-spoke` y `aks-baseline`.
 - `bicep/*.bicepparam` — archivo de parámetros de ejemplo por template, usado por `PowerShellDeployExample.ps1`.
 
 ### Fixed
 
+- `security-scan.yml`: PSRule no encontraba el Bicep CLI y salteaba archivos sin fallar las reglas; el job quedaba en rojo desde octubre.
 - `bicep-build.yml`: el workflow ahora también buildea `bicep/modules/*.bicep` y valida los `*.bicepparam`.
 
 ### Kept
