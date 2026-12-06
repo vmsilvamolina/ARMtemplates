@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
 ### Changed
 
 - Migración completa de ARM JSON a Bicep para los 4 templates del repo.
