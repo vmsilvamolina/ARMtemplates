@@ -5,11 +5,17 @@ param clusterName string
 
 param location string = resourceGroup().location
 
-@description('Resource ID de la subnet para los nodos de AKS')
-param subnetId string
+@description('Resource ID de una subnet existente para los nodos. Vacío = el template crea su propia VNet')
+param subnetId string = ''
 
-@description('Resource ID del Log Analytics workspace para diagnostics y Container Insights')
-param logAnalyticsWorkspaceId string
+@description('Address space de la VNet propia (solo si subnetId está vacío)')
+param vnetAddressPrefix string = '10.240.0.0/16'
+
+@description('Prefijo de la subnet de nodos de la VNet propia (solo si subnetId está vacío)')
+param nodeSubnetPrefix string = '10.240.0.0/22'
+
+@description('Resource ID del Log Analytics workspace. Vacío = el template crea uno')
+param logAnalyticsWorkspaceId string = ''
 
 @description('Object ID del grupo de Azure AD que será admin del cluster')
 param aadAdminGroupObjectId string
@@ -48,7 +54,69 @@ var maintenanceWindow = {
   startTime: maintenanceStartTime
 }
 
-resource aks 'Microsoft.ContainerService/managedClusters@2023-11-01' = {
+var createVnet = empty(subnetId)
+var createWorkspace = empty(logAnalyticsWorkspaceId)
+
+// NSG de subnet: los defaults de Azure permiten tráfico intra-VNet y del load
+// balancer; AKS maneja sus reglas de servicios en la NSG del node resource group.
+// Acá solo se corta SSH/RDP lateral desde los nodos hacia el resto de la VNet.
+resource nodesNsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = if (createVnet) {
+  name: '${clusterName}-nodes-nsg'
+  location: location
+  properties: {
+    securityRules: [
+      {
+        name: 'deny-outbound-management-to-vnet'
+        properties: {
+          access: 'Deny'
+          direction: 'Outbound'
+          priority: 200
+          protocol: '*'
+          sourceAddressPrefix: '*'
+          sourcePortRange: '*'
+          destinationAddressPrefix: 'VirtualNetwork'
+          destinationPortRanges: [
+            '22'
+            '3389'
+          ]
+        }
+      }
+    ]
+  }
+}
+
+module vnet 'modules/vnet.bicep' = if (createVnet) {
+  name: '${clusterName}-vnet-deploy'
+  params: {
+    vnetName: '${clusterName}-vnet'
+    location: location
+    addressPrefixes: [
+      vnetAddressPrefix
+    ]
+    subnets: [
+      {
+        name: 'nodes-subnet'
+        addressPrefix: nodeSubnetPrefix
+        nsgId: nodesNsg.id
+        // El egress de los nodos sale por el load balancer Standard (outboundType loadBalancer).
+        defaultOutboundAccess: false
+      }
+    ]
+  }
+}
+
+module workspace 'modules/log-analytics.bicep' = if (createWorkspace) {
+  name: '${clusterName}-law-deploy'
+  params: {
+    workspaceName: '${clusterName}-law'
+    location: location
+  }
+}
+
+var nodeSubnetId = createVnet ? vnet!.outputs.subnetIds[0] : subnetId
+var workspaceId = createWorkspace ? workspace!.outputs.workspaceId : logAnalyticsWorkspaceId
+
+resource aks 'Microsoft.ContainerService/managedClusters@2026-05-01' = {
   name: clusterName
   location: location
   identity: {
@@ -94,13 +162,13 @@ resource aks 'Microsoft.ContainerService/managedClusters@2023-11-01' = {
       omsagent: {
         enabled: true
         config: {
-          logAnalyticsWorkspaceResourceID: logAnalyticsWorkspaceId
+          logAnalyticsWorkspaceResourceID: workspaceId
         }
       }
     }
     securityProfile: {
       defender: {
-        logAnalyticsWorkspaceResourceId: logAnalyticsWorkspaceId
+        logAnalyticsWorkspaceResourceId: workspaceId
         securityMonitoring: {
           enabled: true
         }
@@ -118,14 +186,14 @@ resource aks 'Microsoft.ContainerService/managedClusters@2023-11-01' = {
         maxCount: nodeMaxCount
         availabilityZones: availabilityZones
         vmSize: nodeVmSize
-        vnetSubnetID: subnetId
+        vnetSubnetID: nodeSubnetId
         osType: 'Linux'
       }
     ]
   }
 }
 
-resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2023-11-01' = {
+resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-05-01' = {
   parent: aks
   name: 'aksManagedAutoUpgradeSchedule'
   properties: {
@@ -133,7 +201,7 @@ resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/mainten
   }
 }
 
-resource nodeOSUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2023-11-01' = {
+resource nodeOSUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-05-01' = {
   parent: aks
   name: 'aksManagedNodeOSUpgradeSchedule'
   properties: {
@@ -145,7 +213,7 @@ resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' 
   name: '${clusterName}-diagnostics'
   scope: aks
   properties: {
-    workspaceId: logAnalyticsWorkspaceId
+    workspaceId: workspaceId
     logs: logsEnabled([
       // kube-audit-admin en vez de kube-audit: registra las operaciones que
       // modifican estado sin el volumen (y costo) de cada get/list.
@@ -157,6 +225,23 @@ resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' 
       'cluster-autoscaler'
     ])
     metrics: allMetrics
+  }
+}
+
+// Con la VNet propia, la identidad del cluster necesita Network Contributor
+// sobre la subnet para manejar el load balancer interno y las IPs de los nodos.
+// Con una subnet existente este permiso lo da quien administra esa VNet.
+resource nodeSubnetRef 'Microsoft.Network/virtualNetworks/subnets@2023-09-01' existing = if (createVnet) {
+  name: '${clusterName}-vnet/nodes-subnet'
+}
+
+resource networkContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (createVnet) {
+  name: guid(nodeSubnetRef.id, clusterName, 'Network Contributor')
+  scope: nodeSubnetRef
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4d97b98b-1d4f-4787-a291-c67834d212e7')
+    principalId: aks.identity.principalId
+    principalType: 'ServicePrincipal'
   }
 }
 
