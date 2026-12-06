@@ -95,25 +95,20 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
   }
 }
 
-resource vnet 'Microsoft.Network/virtualNetworks@2023-09-01' = {
-  name: vnetName
-  location: location
-  properties: {
-    addressSpace: {
-      addressPrefixes: [
-        '172.16.0.0/16'
-      ]
-    }
+module vnet 'modules/vnet.bicep' = {
+  name: '${vnetName}-deploy'
+  params: {
+    vnetName: vnetName
+    location: location
+    addressPrefixes: [
+      '172.16.0.0/16'
+    ]
     subnets: [
       {
         name: subnetName
-        properties: {
-          addressPrefix: '172.16.0.0/24'
-          defaultOutboundAccess: false
-          networkSecurityGroup: {
-            id: nsg.id
-          }
-        }
+        addressPrefix: '172.16.0.0/24'
+        defaultOutboundAccess: false
+        nsgId: nsg.id
       }
     ]
   }
@@ -132,7 +127,7 @@ resource nic 'Microsoft.Network/networkInterfaces@2023-09-01' = {
             id: publicIp.id
           }
           subnet: {
-            id: '${vnet.id}/subnets/${subnetName}'
+            id: vnet.outputs.subnetIds[0]
           }
         }
       }
