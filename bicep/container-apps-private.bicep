@@ -7,14 +7,17 @@ param appName string
 
 param location string = resourceGroup().location
 
-@description('Resource ID de la subnet de infraestructura del environment. Debe estar delegada a Microsoft.App/environments y ser /27 o mayor')
-param infrastructureSubnetId string
+@description('Resource ID de la VNet existente (para linkear las private DNS zones). Vacío = el template crea su propia VNet con las dos subnets')
+param vnetId string = ''
 
-@description('Resource ID de la subnet donde se despliega el private endpoint del ACR')
-param privateEndpointSubnetId string
+@description('Subnet de infraestructura del environment en la VNet existente. Delegada a Microsoft.App/environments, /27 o mayor. Ignorado si vnetId está vacío')
+param infrastructureSubnetId string = ''
 
-@description('Resource ID de la VNet (para linkear las private DNS zones)')
-param vnetId string
+@description('Subnet del private endpoint del ACR en la VNet existente. Ignorado si vnetId está vacío')
+param privateEndpointSubnetId string = ''
+
+@description('Address space de la VNet propia (solo si vnetId está vacío): /23 para el environment y /24 para private endpoints')
+param vnetAddressPrefix string = '10.253.0.0/22'
 
 @description('Imagen del contenedor. Para imágenes del ACR privado: <acr>.azurecr.io/<repo>:<tag>')
 param containerImage string = 'mcr.microsoft.com/k8se/quickstart:latest'
@@ -44,6 +47,53 @@ var containerAppName = '${appName}-app'
 var identityName = '${appName}-id'
 // Nombre global del ACR: solo alfanumérico, 5-50 caracteres.
 var acrName = take('${replace(appName, '-', '')}${uniqueString(resourceGroup().id)}', 50)
+
+var createVnet = empty(vnetId)
+
+module acaNsg 'modules/nsg.bicep' = if (createVnet) {
+  name: '${appName}-aca-nsg-deploy'
+  params: {
+    nsgName: '${appName}-aca-nsg'
+    location: location
+  }
+}
+
+module peNsg 'modules/nsg.bicep' = if (createVnet) {
+  name: '${appName}-pe-nsg-deploy'
+  params: {
+    nsgName: '${appName}-pe-nsg'
+    location: location
+  }
+}
+
+module vnet 'modules/vnet.bicep' = if (createVnet) {
+  name: '${appName}-vnet-deploy'
+  params: {
+    vnetName: '${appName}-vnet'
+    location: location
+    addressPrefixes: [
+      vnetAddressPrefix
+    ]
+    subnets: [
+      {
+        name: 'aca-subnet'
+        addressPrefix: cidrSubnet(vnetAddressPrefix, 23, 0)
+        delegation: 'Microsoft.App/environments'
+        nsgId: acaNsg!.outputs.nsgId
+      }
+      {
+        name: 'pe-subnet'
+        addressPrefix: cidrSubnet(vnetAddressPrefix, 24, 2)
+        nsgId: peNsg!.outputs.nsgId
+        defaultOutboundAccess: false
+      }
+    ]
+  }
+}
+
+var envVnetId = createVnet ? vnet!.outputs.vnetId : vnetId
+var envSubnetId = createVnet ? vnet!.outputs.subnetIds[0] : infrastructureSubnetId
+var peSubnetId = createVnet ? vnet!.outputs.subnetIds[1] : privateEndpointSubnetId
 
 // User-assigned y no system-assigned: la identidad tiene que existir y tener
 // AcrPull ANTES de crear la container app, si no el primer pull de la imagen
@@ -94,9 +144,9 @@ module acrPrivateEndpoint 'modules/private-endpoint.bicep' = {
     location: location
     targetResourceId: acr.id
     groupId: 'registry'
-    subnetId: privateEndpointSubnetId
+    subnetId: peSubnetId
     privateDnsZoneName: 'privatelink${environment().suffixes.acrLoginServer}'
-    vnetId: vnetId
+    vnetId: envVnetId
   }
 }
 
@@ -105,7 +155,7 @@ resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01'
   location: location
   properties: {
     vnetConfiguration: {
-      infrastructureSubnetId: infrastructureSubnetId
+      infrastructureSubnetId: envSubnetId
       // Environment interno: sin IP pública, solo alcanzable desde la VNet.
       internal: true
     }
@@ -130,7 +180,7 @@ module environmentDns 'modules/private-dns-wildcard.bicep' = {
   params: {
     zoneName: containerAppsEnvironment.properties.defaultDomain
     ipAddress: containerAppsEnvironment.properties.staticIp
-    vnetId: vnetId
+    vnetId: envVnetId
   }
 }
 
