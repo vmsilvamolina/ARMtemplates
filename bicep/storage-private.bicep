@@ -4,11 +4,46 @@ param storageAccountName string
 
 param location string = resourceGroup().location
 
-@description('Resource ID de la subnet donde se despliega el private endpoint')
-param subnetId string
+@description('Resource ID de una subnet existente para el private endpoint. Vacío = el template crea su propia VNet. Se pasa junto con vnetId')
+param subnetId string = ''
 
-@description('Resource ID de la VNet (para linkear la private DNS zone)')
-param vnetId string
+@description('Resource ID de la VNet existente (para linkear la private DNS zone). Se pasa junto con subnetId')
+param vnetId string = ''
+
+@description('Address space de la VNet propia (solo si subnetId está vacío)')
+param vnetAddressPrefix string = '10.252.0.0/24'
+
+var createVnet = empty(subnetId)
+
+module peNsg 'modules/nsg.bicep' = if (createVnet) {
+  name: '${storageAccountName}-pe-nsg-deploy'
+  params: {
+    nsgName: '${storageAccountName}-pe-nsg'
+    location: location
+  }
+}
+
+module vnet 'modules/vnet.bicep' = if (createVnet) {
+  name: '${storageAccountName}-vnet-deploy'
+  params: {
+    vnetName: '${storageAccountName}-vnet'
+    location: location
+    addressPrefixes: [
+      vnetAddressPrefix
+    ]
+    subnets: [
+      {
+        name: 'pe-subnet'
+        addressPrefix: vnetAddressPrefix
+        nsgId: peNsg!.outputs.nsgId
+        defaultOutboundAccess: false
+      }
+    ]
+  }
+}
+
+var peSubnetId = createVnet ? vnet!.outputs.subnetIds[0] : subnetId
+var peVnetId = createVnet ? vnet!.outputs.vnetId : vnetId
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2023-01-01' = {
   name: storageAccountName
@@ -50,9 +85,9 @@ module privateEndpoint 'modules/private-endpoint.bicep' = {
     location: location
     targetResourceId: storageAccount.id
     groupId: 'blob'
-    subnetId: subnetId
+    subnetId: peSubnetId
     privateDnsZoneName: 'privatelink.blob.${environment().suffixes.storage}'
-    vnetId: vnetId
+    vnetId: peVnetId
   }
 }
 
