@@ -134,28 +134,11 @@ resource routeTable 'Microsoft.Network/routeTables@2023-09-01' = {
 
 // Defensa en profundidad: el firewall filtra el egress (norte-sur), el NSG
 // corta el movimiento lateral dentro de la VNet (este-oeste).
-resource spokeNsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
-  name: spokeNsgName
-  location: location
-  properties: {
-    securityRules: [
-      {
-        name: 'deny-outbound-management-to-vnet'
-        properties: {
-          access: 'Deny'
-          direction: 'Outbound'
-          priority: 200
-          protocol: '*'
-          sourceAddressPrefix: '*'
-          sourcePortRange: '*'
-          destinationAddressPrefix: 'VirtualNetwork'
-          destinationPortRanges: [
-            '22'
-            '3389'
-          ]
-        }
-      }
-    ]
+module spokeNsg 'modules/nsg.bicep' = {
+  name: '${spokeNsgName}-deploy'
+  params: {
+    nsgName: spokeNsgName
+    location: location
   }
 }
 
@@ -173,7 +156,7 @@ module spokeVnet 'modules/vnet.bicep' = {
         addressPrefix: spokeWorkloadSubnetPrefix
         // Sin SNAT implícito de Azure: la única salida es la UDR al firewall.
         defaultOutboundAccess: false
-        nsgId: spokeNsg.id
+        nsgId: spokeNsg.outputs.nsgId
         routeTableId: routeTable.id
       }
     ]

@@ -4,12 +4,15 @@
 
 ### Added
 
-- `bicep/modules/nsg.bicep` — NSG de subnet con regla base anti movimiento lateral (SSH/RDP saliente a la VNet) y reglas extra opcionales.
+- `bicep/modules/nsg.bicep` — NSG de subnet con regla base anti movimiento lateral (SSH/RDP saliente a la VNet) y reglas extra opcionales (van antes de la regla base).
 
 ### Changed
 
 - `container-apps-private`, `sql-private`, `storage-private`: los resource IDs de red pasan a ser opcionales; vacíos, el template crea su propia VNet con `modules/vnet.bicep` y `modules/nsg.bicep` (private endpoints en subnet sin default outbound; en Container Apps, subnet /23 delegada a `Microsoft.App/environments`). Los `.bicepparam` de ejemplo ya no usan resource IDs placeholder.
 - `aks-baseline`: la NSG de nodos usa `modules/nsg.bicep`.
+- `aks-baseline`: API `2026-09-01`.
+- `container-apps-private`: sin `logAnalyticsWorkspaceId` crea su propio workspace; los diagnostics del environment y del ACR quedan siempre activos. El ejemplo de `allowedIngressCidrs` apunta a la VNet propia del template.
+- `jenkins`, `firewall-hub-spoke`: las NSGs se crean con `modules/nsg.bicep` (resultado idéntico según what-if).
 - `bicep-build.yml`, `security-scan.yml`: el trigger `push` se limita a `master` (no corren al pushear tags).
 
 ## [1.0.0] - 2026-12-06
