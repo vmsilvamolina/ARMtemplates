@@ -14,6 +14,7 @@
 - `container-apps-private`: sin `logAnalyticsWorkspaceId` crea su propio workspace; los diagnostics del environment y del ACR quedan siempre activos. El ejemplo de `allowedIngressCidrs` apunta a la VNet propia del template.
 - `jenkins`, `firewall-hub-spoke`: las NSGs se crean con `modules/nsg.bicep` (resultado idéntico según what-if).
 - `bicep-build.yml`, `security-scan.yml`: el trigger `push` se limita a `master` (no corren al pushear tags).
+- Workflows: Bicep CLI fijo en `v0.50.24` (descargado de la release oficial) en vez del que trae el runner, para que local y CI usen los mismos tipos.
 
 ## [1.0.0] - 2026-12-06
 

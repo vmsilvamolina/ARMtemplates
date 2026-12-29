@@ -16,6 +16,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Install Bicep CLI (versión fija)
+        env:
+          # Misma versión que local: los tipos de las API nuevas dependen de ella.
+          BICEP_VERSION: v0.50.24
+        run: |
+          mkdir -p "$RUNNER_TEMP/bicep"
+          curl -fsSLo "$RUNNER_TEMP/bicep/bicep" \
+            "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x "$RUNNER_TEMP/bicep/bicep"
+          echo "$RUNNER_TEMP/bicep" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bicep/bicep" --version
+
       - name: Build all bicep files
         run: |
           set -e

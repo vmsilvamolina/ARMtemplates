@@ -21,15 +21,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Locate Bicep CLI
+      - name: Install Bicep CLI (versión fija)
+        env:
+          # Misma versión que local: los tipos de las API nuevas dependen de ella.
+          BICEP_VERSION: v0.50.24
         run: |
-          BICEP="$(command -v bicep || true)"
-          if [ -z "$BICEP" ]; then
-            az bicep install
-            BICEP="$HOME/.azure/bin/bicep"
-          fi
-          "$BICEP" --version
-          echo "PSRULE_AZURE_BICEP_PATH=$BICEP" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/bicep"
+          curl -fsSLo "$RUNNER_TEMP/bicep/bicep" \
+            "https://github.com/Azure/bicep/releases/download/${BICEP_VERSION}/bicep-linux-x64"
+          chmod +x "$RUNNER_TEMP/bicep/bicep"
+          echo "$RUNNER_TEMP/bicep" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bicep/bicep" --version
+          echo "PSRULE_AZURE_BICEP_PATH=$RUNNER_TEMP/bicep/bicep" >> "$GITHUB_ENV"
 
       - name: Run PSRule analysis
         uses: microsoft/ps-rule@v2.9.0
