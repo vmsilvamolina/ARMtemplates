@@ -39,21 +39,25 @@ Los ARM JSON originales quedan en la raíz del repo como referencia histórica.
 - **`bicep/modules/private-endpoint.bicep`** — módulo reusable: private endpoint + private DNS zone, usado por storage y SQL.
 - **`bicep/modules/diagnostics.bicep`** — helpers compartidos (tipo + función) para diagnostic settings, importados en compile-time por los templates.
 - **`bicep/modules/private-dns-wildcard.bicep`** — módulo reusable: private DNS zone con registro `*` a una IP privada, para dominios que solo se conocen en runtime (ej: `defaultDomain` de un Container Apps environment interno).
-- **`bicep/modules/vnet.bicep`** — módulo reusable: VNet con subnets tipadas (NSG, route table, delegation, `defaultOutboundAccess`). Usado por `jenkins`, `firewall-hub-spoke` y `aks-baseline`.
+- **`bicep/modules/vnet.bicep`** — módulo reusable: VNet con subnets tipadas (NSG, route table, delegation, `defaultOutboundAccess`). Usado por `jenkins`, `firewall-hub-spoke`, `aks-baseline` y los templates privados.
+- **`bicep/modules/nsg.bicep`** — módulo reusable: NSG de subnet con regla base que corta SSH/RDP saliente hacia la VNet (anti movimiento lateral), más reglas extra opcionales.
 - **`bicep/modules/key-vault.bicep`** — módulo reusable: Key Vault RBAC-only, soft-delete + purge protection, firewall en Deny, diagnostics opcional. Usado por `webapp-redis`.
-- **`bicep/storage-private.bicep`** — Storage Account sin acceso público, solo vía private endpoint.
-- **`bicep/sql-private.bicep`** — Azure SQL con Azure AD-only auth (sin SQL login) + private endpoint. Reemplaza el patrón de connection string en texto plano del `webapp-redis.json` original.
+- **`bicep/storage-private.bicep`** — Storage Account sin acceso público, solo vía private endpoint. Sin `subnetId` / `vnetId` crea su propia VNet.
+- **`bicep/sql-private.bicep`** — Azure SQL con Azure AD-only auth (sin SQL login) + private endpoint. Reemplaza el patrón de connection string en texto plano del `webapp-redis.json` original. Sin `subnetId` / `vnetId` crea su propia VNet.
 - **`bicep/firewall-hub-spoke.bicep`** — hub-spoke con Azure Firewall, companion IaC del post de Azure Firewall vs NSGs (ver sección Seguridad).
 - **`bicep/aks-baseline.bicep`** — AKS privado, Entra ID + Azure RBAC, network policy, diagnostics a Log Analytics. Sin `subnetId` / `logAnalyticsWorkspaceId` crea su propia VNet y workspace.
-- **`bicep/container-apps-private.bicep`** — Container Apps en environment interno (sin IP pública) + ACR Premium solo vía private endpoint. Pull de imágenes con user-assigned managed identity (`AcrPull`), sin admin user. Ingress restringido por CIDR, zone redundancy y private DNS zone wildcard para resolver las apps desde la VNet.
+- **`bicep/container-apps-private.bicep`** — Container Apps en environment interno (sin IP pública) + ACR Premium solo vía private endpoint. Pull de imágenes con user-assigned managed identity (`AcrPull`), sin admin user. Ingress restringido por CIDR, zone redundancy y private DNS zone wildcard para resolver las apps desde la VNet. Sin `vnetId` crea su propia VNet (subnet /23 delegada al environment + subnet /24 de private endpoints).
 
 Los templates existentes (`webapp`, `webapp-redis`, `jenkins`) ahora aceptan un parámetro opcional `logAnalyticsWorkspaceId` para mandar sus logs/métricas al mismo workspace.
 
 ## Deploy
 
 Cada template tiene un archivo de parámetros de ejemplo en
-`bicep/<template>.bicepparam` (nombres, CIDRs y resource IDs de placeholder).
-Editarlos antes de desplegar y después correr:
+`bicep/<template>.bicepparam`. Los templates que necesitan red (AKS, Container
+Apps, SQL, Storage) crean su propia VNet si no se les pasan resource IDs, así
+que los ejemplos despliegan sin editar más que nombres e identidades (object IDs
+de Entra ID). Para integrarlos a una red existente, descomentar los IDs en el
+`.bicepparam`. Después correr:
 
 ```powershell
 ./PowerShellDeployExample.ps1
@@ -97,9 +101,8 @@ az role assignment create --assignee "$appId" --role Contributor \
   --scope /subscriptions/<sub>/resourceGroups/<rg-de-validacion>
 ```
 
-Los `*.bicepparam` de ejemplo tienen resource IDs placeholder, así que algunos
-what-if fallan hasta apuntarlos a recursos reales. El job reporta pero no
-bloquea el PR.
+El job reporta pero no bloquea el PR: si algún template da `ERROR`, el detalle
+queda en el Step Summary.
 
 ### Correr PSRule en local
 

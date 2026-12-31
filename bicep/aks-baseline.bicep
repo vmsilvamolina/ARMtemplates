@@ -57,31 +57,11 @@ var maintenanceWindow = {
 var createVnet = empty(subnetId)
 var createWorkspace = empty(logAnalyticsWorkspaceId)
 
-// NSG de subnet: los defaults de Azure permiten tráfico intra-VNet y del load
-// balancer; AKS maneja sus reglas de servicios en la NSG del node resource group.
-// Acá solo se corta SSH/RDP lateral desde los nodos hacia el resto de la VNet.
-resource nodesNsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = if (createVnet) {
-  name: '${clusterName}-nodes-nsg'
-  location: location
-  properties: {
-    securityRules: [
-      {
-        name: 'deny-outbound-management-to-vnet'
-        properties: {
-          access: 'Deny'
-          direction: 'Outbound'
-          priority: 200
-          protocol: '*'
-          sourceAddressPrefix: '*'
-          sourcePortRange: '*'
-          destinationAddressPrefix: 'VirtualNetwork'
-          destinationPortRanges: [
-            '22'
-            '3389'
-          ]
-        }
-      }
-    ]
+module nodesNsg 'modules/nsg.bicep' = if (createVnet) {
+  name: '${clusterName}-nodes-nsg-deploy'
+  params: {
+    nsgName: '${clusterName}-nodes-nsg'
+    location: location
   }
 }
 
@@ -97,7 +77,7 @@ module vnet 'modules/vnet.bicep' = if (createVnet) {
       {
         name: 'nodes-subnet'
         addressPrefix: nodeSubnetPrefix
-        nsgId: nodesNsg.id
+        nsgId: nodesNsg!.outputs.nsgId
         // El egress de los nodos sale por el load balancer Standard (outboundType loadBalancer).
         defaultOutboundAccess: false
       }
