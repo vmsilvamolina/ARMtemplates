@@ -43,11 +43,13 @@ resource publicIp 'Microsoft.Network/publicIPAddresses@2023-09-01' = {
   }
 }
 
-resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
-  name: nsgName
-  location: location
-  properties: {
-    securityRules: [
+module nsg 'modules/nsg.bicep' = {
+  name: '${nsgName}-deploy'
+  params: {
+    nsgName: nsgName
+    location: location
+    // La regla base del módulo frena el movimiento lateral (SSH/RDP saliente a la VNet).
+    extraRules: [
       {
         name: 'allow-ssh-restricted'
         properties: {
@@ -74,25 +76,13 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
           destinationPortRange: '443'
         }
       }
-      {
-        // Frena el movimiento lateral: nada de SSH/RDP saliente hacia otras VMs.
-        name: 'deny-outbound-management-to-vnet'
-        properties: {
-          access: 'Deny'
-          direction: 'Outbound'
-          priority: 200
-          protocol: '*'
-          sourceAddressPrefix: '*'
-          sourcePortRange: '*'
-          destinationAddressPrefix: 'VirtualNetwork'
-          destinationPortRanges: [
-            '22'
-            '3389'
-          ]
-        }
-      }
     ]
   }
+}
+
+// Referencia a la NSG del módulo, para colgarle el diagnostic setting.
+resource nsgRef 'Microsoft.Network/networkSecurityGroups@2023-09-01' existing = {
+  name: nsgName
 }
 
 module vnet 'modules/vnet.bicep' = {
@@ -108,7 +98,7 @@ module vnet 'modules/vnet.bicep' = {
         name: subnetName
         addressPrefix: '172.16.0.0/24'
         defaultOutboundAccess: false
-        nsgId: nsg.id
+        nsgId: nsg.outputs.nsgId
       }
     ]
   }
@@ -205,7 +195,7 @@ resource jenkinsInstall 'Microsoft.Compute/virtualMachines/extensions@2023-09-01
 
 resource nsgDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceId)) {
   name: '${nsgName}-diagnostics'
-  scope: nsg
+  scope: nsgRef
   properties: {
     workspaceId: logAnalyticsWorkspaceId
     logs: logsEnabled([
@@ -213,6 +203,9 @@ resource nsgDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-previe
       'NetworkSecurityGroupRuleCounter'
     ])
   }
+  dependsOn: [
+    nsg
+  ]
 }
 
 output jenkinsPublicFqdn string = publicIp.properties.dnsSettings.fqdn

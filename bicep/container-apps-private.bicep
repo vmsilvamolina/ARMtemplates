@@ -39,7 +39,7 @@ param minReplicas int = 2
 
 param maxReplicas int = 5
 
-@description('Resource ID del Log Analytics workspace (opcional, vacío = sin diagnostics)')
+@description('Resource ID del Log Analytics workspace. Vacío = el template crea uno')
 param logAnalyticsWorkspaceId string = ''
 
 var environmentName = '${appName}-cae'
@@ -49,6 +49,17 @@ var identityName = '${appName}-id'
 var acrName = take('${replace(appName, '-', '')}${uniqueString(resourceGroup().id)}', 50)
 
 var createVnet = empty(vnetId)
+var createWorkspace = empty(logAnalyticsWorkspaceId)
+
+module workspace 'modules/log-analytics.bicep' = if (createWorkspace) {
+  name: '${appName}-law-deploy'
+  params: {
+    workspaceName: '${appName}-law'
+    location: location
+  }
+}
+
+var workspaceId = createWorkspace ? workspace!.outputs.workspaceId : logAnalyticsWorkspaceId
 
 module acaNsg 'modules/nsg.bicep' = if (createVnet) {
   name: '${appName}-aca-nsg-deploy'
@@ -167,7 +178,7 @@ resource containerAppsEnvironment 'Microsoft.App/managedEnvironments@2024-03-01'
       }
     ]
     // Con 'azure-monitor' los logs salen por el diagnostic setting de abajo.
-    appLogsConfiguration: empty(logAnalyticsWorkspaceId) ? null : {
+    appLogsConfiguration: {
       destination: 'azure-monitor'
     }
   }
@@ -260,11 +271,11 @@ resource containerApp 'Microsoft.App/containerApps@2024-03-01' = {
   ]
 }
 
-resource environmentDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceId)) {
+resource environmentDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   name: '${environmentName}-diagnostics'
   scope: containerAppsEnvironment
   properties: {
-    workspaceId: logAnalyticsWorkspaceId
+    workspaceId: workspaceId
     logs: logsEnabled([
       'ContainerAppConsoleLogs'
       'ContainerAppSystemLogs'
@@ -273,11 +284,11 @@ resource environmentDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-0
   }
 }
 
-resource acrDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = if (!empty(logAnalyticsWorkspaceId)) {
+resource acrDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   name: '${acrName}-diagnostics'
   scope: acr
   properties: {
-    workspaceId: logAnalyticsWorkspaceId
+    workspaceId: workspaceId
     logs: logsEnabled([
       'ContainerRegistryRepositoryEvents'
       'ContainerRegistryLoginEvents'

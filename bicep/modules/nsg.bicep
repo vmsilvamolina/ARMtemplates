@@ -31,7 +31,7 @@ resource nsg 'Microsoft.Network/networkSecurityGroups@2023-09-01' = {
   name: nsgName
   location: location
   properties: {
-    securityRules: concat([denyLateralManagement], extraRules)
+    securityRules: concat(extraRules, [denyLateralManagement])
   }
 }
 

@@ -96,7 +96,7 @@ module workspace 'modules/log-analytics.bicep' = if (createWorkspace) {
 var nodeSubnetId = createVnet ? vnet!.outputs.subnetIds[0] : subnetId
 var workspaceId = createWorkspace ? workspace!.outputs.workspaceId : logAnalyticsWorkspaceId
 
-resource aks 'Microsoft.ContainerService/managedClusters@2026-05-01' = {
+resource aks 'Microsoft.ContainerService/managedClusters@2026-09-01' = {
   name: clusterName
   location: location
   identity: {
@@ -173,7 +173,7 @@ resource aks 'Microsoft.ContainerService/managedClusters@2026-05-01' = {
   }
 }
 
-resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-05-01' = {
+resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-09-01' = {
   parent: aks
   name: 'aksManagedAutoUpgradeSchedule'
   properties: {
@@ -181,7 +181,7 @@ resource autoUpgradeSchedule 'Microsoft.ContainerService/managedClusters/mainten
   }
 }
 
-resource nodeOSUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-05-01' = {
+resource nodeOSUpgradeSchedule 'Microsoft.ContainerService/managedClusters/maintenanceConfigurations@2026-09-01' = {
   parent: aks
   name: 'aksManagedNodeOSUpgradeSchedule'
   properties: {
