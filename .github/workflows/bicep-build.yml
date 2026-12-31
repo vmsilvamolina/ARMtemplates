@@ -2,6 +2,8 @@ name: Bicep Build
 
 on:
   push:
+    branches:
+      - master
     paths:
       - 'bicep/**'
   pull_request:
