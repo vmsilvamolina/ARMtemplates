@@ -1,8 +1,8 @@
-# ARMtemplates
+# azure-bicep-hardened
 
-![Bicep Build](https://github.com/vmsilvamolina/ARMtemplates/actions/workflows/bicep-build.yml/badge.svg)
-![Security Scan](https://github.com/vmsilvamolina/ARMtemplates/actions/workflows/security-scan.yml/badge.svg)
-![Bicep What-If](https://github.com/vmsilvamolina/ARMtemplates/actions/workflows/bicep-whatif.yml/badge.svg)
+![Bicep Build](https://github.com/vmsilvamolina/azure-bicep-hardened/actions/workflows/bicep-build.yml/badge.svg)
+![Security Scan](https://github.com/vmsilvamolina/azure-bicep-hardened/actions/workflows/security-scan.yml/badge.svg)
+![Bicep What-If](https://github.com/vmsilvamolina/azure-bicep-hardened/actions/workflows/bicep-whatif.yml/badge.svg)
 
 Ejemplos de infraestructura Azure, migrados de ARM JSON a Bicep.
 
@@ -92,7 +92,7 @@ az ad sp create --id "$appId"
 az ad app federated-credential create --id "$appId" --parameters '{
   "name": "armtemplates-pr",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:vmsilvamolina/ARMtemplates:pull_request",
+  "subject": "repo:vmsilvamolina/azure-bicep-hardened:pull_request",
   "audiences": ["api://AzureADTokenExchange"]
 }'
 

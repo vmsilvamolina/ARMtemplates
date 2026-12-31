@@ -186,7 +186,7 @@ resource jenkinsInstall 'Microsoft.Compute/virtualMachines/extensions@2023-09-01
     autoUpgradeMinorVersion: true
     settings: {
       fileUris: [
-        'https://raw.githubusercontent.com/vmsilvamolina/ARMtemplates/master/scripts/install-jenkins.sh'
+        'https://raw.githubusercontent.com/vmsilvamolina/azure-bicep-hardened/master/scripts/install-jenkins.sh'
       ]
       commandToExecute: './install-jenkins.sh'
     }

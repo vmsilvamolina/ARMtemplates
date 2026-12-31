@@ -8,6 +8,7 @@
 
 ### Changed
 
+- Repo renombrado de `ARMtemplates` a `azure-bicep-hardened`. GitHub redirige los links anteriores.
 - `container-apps-private`, `sql-private`, `storage-private`: los resource IDs de red pasan a ser opcionales; vacíos, el template crea su propia VNet con `modules/vnet.bicep` y `modules/nsg.bicep` (private endpoints en subnet sin default outbound; en Container Apps, subnet /23 delegada a `Microsoft.App/environments`). Los `.bicepparam` de ejemplo ya no usan resource IDs placeholder.
 - `aks-baseline`: la NSG de nodos usa `modules/nsg.bicep`.
 - `aks-baseline`: API `2026-09-01`.
