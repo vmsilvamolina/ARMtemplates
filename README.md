@@ -92,9 +92,12 @@ az ad sp create --id "$appId"
 az ad app federated-credential create --id "$appId" --parameters '{
   "name": "armtemplates-pr",
   "issuer": "https://token.actions.githubusercontent.com",
-  "subject": "repo:vmsilvamolina/azure-bicep-hardened:pull_request",
+  "subject": "repo:vmsilvamolina@7518404/azure-bicep-hardened@160049462:pull_request",
   "audiences": ["api://AzureADTokenExchange"]
 }'
+
+# el subject lleva los IDs de dueño y repo (formato inmutable de GitHub):
+# gh api repos/<owner>/<repo> --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id):pull_request"'
 
 # what-if necesita el data action Microsoft.Resources/deployments/whatIf/action
 az role assignment create --assignee "$appId" --role Contributor \
